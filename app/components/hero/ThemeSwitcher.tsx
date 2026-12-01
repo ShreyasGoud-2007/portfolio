@@ -34,7 +34,7 @@ export default function ThemeSwitcher({ current, onChange }: ThemeSwitcherProps)
 
   return (
     <motion.div
-      className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2"
+      className="fixed bottom-4 left-1/2 z-50 -translate-x-1/2 pointer-events-none"
       initial={{ opacity: 0, y: 24 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: 1.8, duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
@@ -43,7 +43,7 @@ export default function ThemeSwitcher({ current, onChange }: ThemeSwitcherProps)
     >
       {/* Glass pill */}
       <div
-        className="flex items-center gap-1 p-1 rounded-full border border-white/[0.08] backdrop-blur-md"
+        className="flex items-center gap-1 p-1 rounded-full border border-white/[0.08] backdrop-blur-md pointer-events-auto"
         style={{ background: "rgba(0,0,0,0.6)" }}
       >
         {THEMES.map((theme) => {

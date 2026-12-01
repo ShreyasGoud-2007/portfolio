@@ -1,6 +1,7 @@
 import HeroSection from "./components/hero/HeroSection";
 import AboutSection from "./components/about/AboutSection";
 import SkillsSection from "./components/skills/SkillsSection";
+import ProjectsSection from "./components/projects/ProjectsSection";
 
 export default function Home() {
   return (
@@ -8,9 +9,7 @@ export default function Home() {
       <HeroSection />
       <AboutSection />
       <SkillsSection />
-
-      {/* Projects section — placeholder anchor for the hero CTA */}
-      <section id="projects" className="min-h-screen bg-black" />
+      <ProjectsSection />
     </main>
   );
 }
