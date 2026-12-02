@@ -161,8 +161,8 @@ function ContactCard({ label, value, href, icon, accent, external, copyable }: C
 }
 
 /* ─────────────────────────────────────────────────────────────────────────
-   CONTACT FORM
-   Frontend-only. Shows a clear demo state on submit — no backend wired.
+   CONTACT FORM — EmailJS integration
+   Sends via the EmailJS browser SDK using env-configured public credentials.
 ───────────────────────────────────────────────────────────────────────── */
 
 interface FormState {
@@ -171,24 +171,64 @@ interface FormState {
   message: string;
 }
 
+type FormStatus = "idle" | "sending" | "success" | "error";
+
+/* Public configuration — read from environment, never hardcoded */
+const EMAILJS_SERVICE_ID = process.env.NEXT_PUBLIC_EMAILJS_SERVICE_ID;
+const EMAILJS_TEMPLATE_ID = process.env.NEXT_PUBLIC_EMAILJS_TEMPLATE_ID;
+const EMAILJS_PUBLIC_KEY = process.env.NEXT_PUBLIC_EMAILJS_PUBLIC_KEY;
+
 function ContactForm() {
   const shouldReduce = useReducedMotion();
   const [form, setForm] = useState<FormState>({ name: "", email: "", message: "" });
-  const [submitted, setSubmitted] = useState(false);
+  const [status, setStatus] = useState<FormStatus>("idle");
+  const [sentName, setSentName] = useState("");
   const [focused, setFocused] = useState<string | null>(null);
 
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
   ) => setForm((f) => ({ ...f, [e.target.name]: e.target.value }));
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmitted(true);
+
+    /* Guard against duplicate submissions */
+    if (status === "sending") return;
+
+    /* Configuration missing — surface an honest error, keep the message */
+    if (!EMAILJS_SERVICE_ID || !EMAILJS_TEMPLATE_ID || !EMAILJS_PUBLIC_KEY) {
+      setStatus("error");
+      return;
+    }
+
+    setStatus("sending");
+    setSentName(form.name);
+
+    try {
+      const { send } = await import("@emailjs/browser");
+      await send(
+        EMAILJS_SERVICE_ID,
+        EMAILJS_TEMPLATE_ID,
+        {
+          from_name: form.name,
+          from_email: form.email,
+          message: form.message,
+        },
+        { publicKey: EMAILJS_PUBLIC_KEY }
+      );
+      /* Success confirmed by EmailJS — clear the form */
+      setForm({ name: "", email: "", message: "" });
+      setStatus("success");
+    } catch {
+      /* Sending failed — keep the visitor's input so they can retry */
+      setStatus("error");
+    }
   };
 
   const handleReset = () => {
     setForm({ name: "", email: "", message: "" });
-    setSubmitted(false);
+    setStatus("idle");
+    setSentName("");
   };
 
   /* Shared field styles — longhand border properties so the focused state
@@ -221,7 +261,7 @@ function ContactForm() {
     marginBottom: 6,
   };
 
-  if (submitted) {
+  if (status === "success") {
     return (
       <motion.div
         initial={shouldReduce ? {} : { opacity: 0, y: 12 }}
@@ -251,29 +291,22 @@ function ContactForm() {
               className="text-[9px] tracking-[0.3em] font-mono uppercase"
               style={{ color: "rgba(0,255,255,0.5)" }}
             >
-              MESSAGE LOGGED
+              MESSAGE SENT
             </span>
           </div>
 
           <p className="text-sm leading-relaxed" style={{ color: "rgba(161,161,170,0.85)" }}>
-            Thanks for reaching out, <span style={{ color: "rgba(220,230,255,0.9)" }}>{form.name || "there"}</span>.
-            Your message has been recorded in this session.
+            Thanks for reaching out, <span style={{ color: "rgba(220,230,255,0.9)" }}>{sentName || "there"}</span>.
+            Your message has been delivered to my inbox.
           </p>
 
-          {/* Honest disclaimer */}
-          <div
-            className="w-full px-4 py-3 border"
-            style={{ borderColor: "rgba(0,255,255,0.1)", background: "rgba(0,255,255,0.025)" }}
+          <p
+            className="text-[11px] font-mono leading-relaxed"
+            style={{ color: "rgba(0,255,255,0.35)" }}
           >
-            <p
-              className="text-[11px] font-mono leading-relaxed"
-              style={{ color: "rgba(0,255,255,0.5)" }}
-            >
-              <span style={{ color: "rgba(0,255,255,0.3)" }}>{"// "}</span>
-              Backend email integration is not yet connected. To reach me directly,
-              use the email address above.
-            </p>
-          </div>
+            <span style={{ color: "rgba(0,255,255,0.3)" }}>{"// "}</span>
+            I&apos;ll get back to you as soon as I can.
+          </p>
 
           <button
             onClick={handleReset}
@@ -322,10 +355,28 @@ function ContactForm() {
         <div className="flex items-center gap-1.5">
           <div className="w-1.5 h-1.5 rounded-full" style={{ background: "rgba(0,255,255,0.3)" }} />
           <span className="text-[8px] tracking-widest font-mono" style={{ color: "rgba(0,255,255,0.25)" }}>
-            UNSENT
+            {status === "sending" ? "SENDING" : "READY"}
           </span>
         </div>
       </div>
+
+      {/* Error banner — shown when a send fails; form values are preserved */}
+      {status === "error" && (
+        <motion.div
+          initial={shouldReduce ? {} : { opacity: 0, y: -6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.3 }}
+          role="alert"
+          className="relative z-10 mx-5 mt-4 px-4 py-3 border"
+          style={{ borderColor: "rgba(255,100,100,0.3)", background: "rgba(255,100,100,0.04)" }}
+        >
+          <p className="text-[11px] font-mono leading-relaxed" style={{ color: "rgba(255,150,150,0.8)" }}>
+            <span style={{ color: "rgba(255,120,120,0.6)" }}>{"! "}</span>
+            Something went wrong and the message was not sent. Your input is preserved —
+            please try again, or email me directly using the address on the left.
+          </p>
+        </motion.div>
+      )}
 
       {/* Fields */}
       <div className="relative z-10 px-5 py-5 space-y-5">
@@ -404,12 +455,15 @@ function ContactForm() {
           </span>
           <button
             type="submit"
-            className="group relative flex items-center gap-2 px-5 py-2.5 text-[10px] tracking-[0.2em] font-mono uppercase overflow-hidden focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400"
+            disabled={status === "sending"}
+            aria-busy={status === "sending"}
+            className="group relative flex items-center gap-2 px-5 py-2.5 text-[10px] tracking-[0.2em] font-mono uppercase overflow-hidden focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400 disabled:cursor-wait disabled:opacity-60"
             style={{
               border: "1px solid rgba(0,255,255,0.45)",
               color: "rgba(0,255,255,0.9)",
             }}
             onMouseEnter={(e) => {
+              if (status === "sending") return;
               const el = e.currentTarget as HTMLElement;
               el.style.background = "rgba(0,255,255,0.08)";
               el.style.boxShadow = "0 0 14px rgba(0,255,255,0.1)";
@@ -420,8 +474,28 @@ function ContactForm() {
               el.style.boxShadow = "";
             }}
           >
-            <Send size={11} />
-            <span>Send Message</span>
+            {status === "sending" ? (
+              <>
+                <motion.span
+                  aria-hidden
+                  className="inline-block w-3 h-3 rounded-full border"
+                  style={{
+                    borderWidth: "1.5px",
+                    borderStyle: "solid",
+                    borderColor: "rgba(0,255,255,0.25)",
+                    borderTopColor: "rgba(0,255,255,0.9)",
+                  }}
+                  animate={shouldReduce ? {} : { rotate: 360 }}
+                  transition={{ duration: 0.8, repeat: Infinity, ease: "linear" }}
+                />
+                <span>Sending…</span>
+              </>
+            ) : (
+              <>
+                <Send size={11} />
+                <span>Send Message</span>
+              </>
+            )}
           </button>
         </div>
       </div>
